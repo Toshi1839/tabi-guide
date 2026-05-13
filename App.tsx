@@ -49,6 +49,8 @@ export default function App() {
   const [isAiChatPremium, setIsAiChatPremium] = useState(false);
   const [language, setLanguage] = useState<'ja' | 'en'>(getDeviceLanguage());
   const [onboardingChecked, setOnboardingChecked] = useState(false);
+  // 1.0.5: オンボーディング完了直後に Sample Tour を表示するフラグ（リテンション改善の中核）
+  const [autoShowSampleTour, setAutoShowSampleTour] = useState(false);
   // 1.0.5: 音楽セクションを非表示化のため appMode/handleModeChange は使用しない
   // 1.0.6+ で B3 アーキで復活させる時に再有効化する
   // const [appMode, setAppMode] = useState<AppMode>('sightseeing');
@@ -195,7 +197,15 @@ export default function App() {
     return (
       <>
         <StatusBar style="auto" />
-        <OnboardingScreen language={language} onComplete={() => setScreen('category')} />
+        <OnboardingScreen
+          language={language}
+          onComplete={() => setScreen('category')}
+          // 1.0.5: 「サンプルを聞いてみる」ボタンタップ時に Sample Tour を自動表示
+          onCompleteShowSampleTour={() => {
+            setAutoShowSampleTour(true);
+            setScreen('category');
+          }}
+        />
       </>
     );
   }
@@ -237,6 +247,9 @@ export default function App() {
           language={language}
           onLanguageChange={setLanguage}
           onShowGuide={() => setScreen('onboarding_replay')}
+          // 1.0.5: オンボーディング後の Sample Tour 自動表示
+          initiallyShowSampleTour={autoShowSampleTour}
+          onSampleTourShown={() => setAutoShowSampleTour(false)}
           // 1.0.5: 音楽モード非表示化のため appMode/onModeChange は渡さない
         />
       ) : (

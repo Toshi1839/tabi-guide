@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -33,9 +33,12 @@ interface Props {
   language: 'ja' | 'en';
   onLanguageChange: (lang: 'ja' | 'en') => void;
   onShowGuide?: () => void;
-  // 1.0.5: モードトグル（音楽モードへ切替）
+  // 1.0.5: モードトグル（音楽モードへ切替）— 1.0.5 では未使用、コード保持のため optional
   appMode?: 'sightseeing' | 'music';
   onModeChange?: (mode: 'sightseeing' | 'music') => void;
+  // 1.0.5: オンボーディング後の Sample Tour 自動表示用
+  initiallyShowSampleTour?: boolean;
+  onSampleTourShown?: () => void;
 }
 
 const T = {
@@ -105,12 +108,19 @@ const T = {
   },
 };
 
-export default function CategorySelectScreen({ onStart, isPremium, isAiChatPremium, onPurchase, onAiChatPurchase, onRestorePurchases, language, onLanguageChange, onShowGuide, appMode, onModeChange }: Props) {
+export default function CategorySelectScreen({ onStart, isPremium, isAiChatPremium, onPurchase, onAiChatPurchase, onRestorePurchases, language, onLanguageChange, onShowGuide, appMode, onModeChange, initiallyShowSampleTour, onSampleTourShown }: Props) {
   const t = T[language];
   const [selected, setSelected] = useState<Set<SpotCategory>>(new Set());
   const [selectedGenres, setSelectedGenres] = useState<Set<string>>(new Set());
   // 1.0.5: Sample Tour Screen の表示状態（位置情報なしで音声試聴できる体験）
   const [showSampleTour, setShowSampleTour] = useState(false);
+  // 1.0.5: オンボーディング完了時に自動表示
+  useEffect(() => {
+    if (initiallyShowSampleTour) {
+      setShowSampleTour(true);
+      onSampleTourShown?.();
+    }
+  }, [initiallyShowSampleTour, onSampleTourShown]);
   // 1.0.5: Browse Screen の表示状態（位置情報なしでスポット一覧閲覧可能）
   const [showBrowse, setShowBrowse] = useState(false);
   // 1.0.5: フィードバックメニュー（★アプリ評価／問い合わせ／バグ報告）

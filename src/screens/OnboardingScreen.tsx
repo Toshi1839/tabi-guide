@@ -23,6 +23,8 @@ interface Props {
   language: 'ja' | 'en';
   onComplete: () => void;
   isReplay?: boolean; // 使い方から再表示する場合はtrue（AsyncStorage書き込みをスキップ）
+  // 1.0.5: 完了と同時に Sample Tour を開く（初回オンボーディング用）
+  onCompleteShowSampleTour?: () => void;
 }
 
 // ── スライド固有コンポーネント ──────────────────────────
@@ -394,7 +396,13 @@ function Slide5Survey({ language, onAnswer }: { language: 'ja' | 'en'; onAnswer:
   );
 }
 
-function Slide6({ language }: { language: 'ja' | 'en' }) {
+function Slide6({
+  language,
+  onTrySampleTour,
+}: {
+  language: 'ja' | 'en';
+  onTrySampleTour?: () => void;
+}) {
   const isJa = language === 'ja';
   return (
     <View style={styles.slide}>
@@ -407,6 +415,27 @@ function Slide6({ language }: { language: 'ja' | 'en' }) {
           ? '近くのスポットを検出するために、位置情報へのアクセスが必要です。\n\n次の画面で「常に許可」を選択してください。'
           : 'Location access is required to detect nearby spots.\n\nPlease select "Always Allow" on the next screen.'}
       </Text>
+
+      {/* 1.0.5: 「サンプル音声ガイドを試聴」誘導（初回オンボーディング時のみ意味あり） */}
+      {onTrySampleTour && (
+        <TouchableOpacity
+          style={{
+            marginTop: 28,
+            paddingVertical: 14,
+            paddingHorizontal: 22,
+            backgroundColor: '#4361ee',
+            borderRadius: 14,
+            flexDirection: 'row',
+            alignItems: 'center',
+          }}
+          onPress={onTrySampleTour}
+        >
+          <Text style={{ fontSize: 18, marginRight: 8 }}>🎧</Text>
+          <Text style={{ color: '#FFFFFF', fontSize: 15, fontWeight: '700' }}>
+            {isJa ? 'まずサンプルを聞いてみる' : 'Take a Sample Tour Now'}
+          </Text>
+        </TouchableOpacity>
+      )}
     </View>
   );
 }
@@ -415,7 +444,7 @@ const SLIDE_KEYS = ['1', '2', '3', '4', '5', '6'];
 
 // ── メインコンポーネント ──────────────────────────────
 
-export default function OnboardingScreen({ language, onComplete, isReplay = false }: Props) {
+export default function OnboardingScreen({ language, onComplete, isReplay = false, onCompleteShowSampleTour }: Props) {
   const [currentIndex, setCurrentIndex] = useState(0);
   // flatListRef removed - using conditional rendering instead
   const surveyData = useRef<Record<string, string>>({});
@@ -461,7 +490,21 @@ export default function OnboardingScreen({ language, onComplete, isReplay = fals
       case '3': return <Slide3 language={language} />;
       case '4': return <Slide4 language={language} />;
       case '5': return <Slide5Survey language={language} onAnswer={handleSurveyAnswer} />;
-      case '6': return <Slide6 language={language} />;
+      case '6': return (
+        <Slide6
+          language={language}
+          // 初回のみ Sample Tour 誘導ボタンを表示（再生時は非表示）
+          onTrySampleTour={
+            !isReplay && onCompleteShowSampleTour
+              ? async () => {
+                  // 完了処理 → Sample Tour を即時表示
+                  await handleComplete();
+                  onCompleteShowSampleTour();
+                }
+              : undefined
+          }
+        />
+      );
       default: return null;
     }
   };

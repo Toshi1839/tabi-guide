@@ -20,11 +20,19 @@ import {
   Modal,
   ScrollView,
   Platform,
+  TextInput,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SAMPLE_TOUR_SPOTS, SampleTourSpot } from '../data/sample-tour-spots';
 import { SpeechService } from '../services/speech';
 import { Analytics } from '../services/analytics';
+import { fetchPlacePhoto } from '../services/place-photo';
+import { isSampleAiTrialUsed, markSampleAiTrialUsed } from '../services/sample-ai-trial';
+import { sendChatMessage } from '../services/claude-chat';
+import { Spot } from '../types';
 
 // react-native-maps を条件付き import (GuideScreen と同じパターン)
 let MapView: any = View;
@@ -158,7 +166,7 @@ export default function SampleTourScreen({ language, onClose }: Props) {
 }
 
 // ============================================================
-// 詳細モーダル
+// 詳細モーダル — 実スポット詳細 (写真 + 説明 + 音声 + AI Trial)
 // ============================================================
 interface ModalProps {
   spot: SampleTourSpot | null;
@@ -171,24 +179,136 @@ interface ModalProps {
 }
 
 function SampleTourDetailModal({ spot, language, isPlaying, onPlay, onStop, onClose, t }: ModalProps) {
+  // 写真と AI Trial 状態は spot が変わるたびにリセット
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [photoLoading, setPhotoLoading] = useState(false);
+  const [trialUsed, setTrialUsed] = useState(true); // 初期 true で誤呼び防止
+  const [aiQuestion, setAiQuestion] = useState('');
+  const [aiAsking, setAiAsking] = useState(false);
+  const [aiAnswer, setAiAnswer] = useState<string | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!spot) {
+      setPhotoUrl(null);
+      setAiQuestion('');
+      setAiAnswer(null);
+      setAiError(null);
+      return;
+    }
+    // 写真取得
+    setPhotoLoading(true);
+    fetchPlacePhoto({
+      name: spot.name,
+      lat: spot.latitude,
+      lng: spot.longitude,
+    })
+      .then(setPhotoUrl)
+      .finally(() => setPhotoLoading(false));
+    // Trial 使用状況確認
+    isSampleAiTrialUsed().then(used => setTrialUsed(used));
+  }, [spot?.id]);
+
   if (!spot) return null;
   const name = language === 'en' ? spot.name_en : spot.name;
   const tagline = language === 'en' ? spot.tagline_en : spot.tagline_ja;
   const description = language === 'en' ? spot.description_en : spot.description_ja;
   const audioText = language === 'en' ? spot.audio_text_en : spot.audio_text_ja;
 
+  // AI Trial: spot を擬似 Spot オブジェクトとして claude-chat に渡す
+  const handleAskAi = async () => {
+    if (!aiQuestion.trim() || aiAsking) return;
+    if (trialUsed) return;
+    setAiAsking(true);
+    setAiError(null);
+    setAiAnswer(null);
+    try {
+      const pseudoSpot: Spot = {
+        id: spot.db_spot_id || spot.id,
+        name: spot.name,
+        name_en: spot.name_en,
+        description: description,
+        description_en: spot.description_en,
+        audio_text: spot.audio_text_ja,
+        audio_text_en: spot.audio_text_en,
+        category: 'temple', // Spot 型必須、適当な観光向け値
+        latitude: spot.latitude,
+        longitude: spot.longitude,
+        radius: 50,
+        address: '',
+      } as Spot;
+      // isPremium=true で渡すと無料枠制限を回避 (Sample Trial は別カウント)
+      const { reply, error } = await sendChatMessage(
+        aiQuestion.trim(),
+        pseudoSpot,
+        [],
+        language,
+        true
+      );
+      if (error) {
+        setAiError(error);
+      } else {
+        setAiAnswer(reply);
+        await markSampleAiTrialUsed();
+        setTrialUsed(true);
+        Analytics.trackEvent('sample_ai_trial_used', { spot_id: spot.id });
+      }
+    } catch (e: any) {
+      setAiError(e?.message || 'Network error');
+    } finally {
+      setAiAsking(false);
+    }
+  };
+
+  const t2 = language === 'en'
+    ? {
+        askAi: 'Ask AI about this spot',
+        askAiSubtitle: '1 free question — try the AI guide',
+        askAiInputPlaceholder: 'e.g. What\'s the best time to visit?',
+        askAiSend: 'Send',
+        askAiUsed: '✓ Trial used — upgrade for unlimited',
+        aiThinking: 'AI is thinking...',
+      }
+    : {
+        askAi: 'AIに質問してみる',
+        askAiSubtitle: '1回限り無料 — AIガイドを試せます',
+        askAiInputPlaceholder: '例: ベストな訪問時期は？',
+        askAiSend: '送信',
+        askAiUsed: '✓ 体験済み — プレミアム購入で無制限',
+        aiThinking: 'AI が考えています...',
+      };
+
   return (
     <Modal visible={!!spot} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.modalOverlay}>
+      <KeyboardAvoidingView
+        style={styles.modalOverlay}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
         <View style={styles.modalSheet}>
-          <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
+          <ScrollView contentContainerStyle={{ paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
             <TouchableOpacity onPress={onClose} style={styles.modalClose}>
               <Text style={{ fontSize: 22 }}>✕</Text>
             </TouchableOpacity>
 
+            {/* 写真ヘッダー (Google Places から取得) */}
+            {photoLoading ? (
+              <View style={styles.photoBox}>
+                <ActivityIndicator size="large" color="#4361ee" />
+              </View>
+            ) : photoUrl ? (
+              <View style={styles.photoBox}>
+                <Image source={{ uri: photoUrl }} style={styles.photo} resizeMode="cover" />
+                <View style={styles.photoBadge}>
+                  <Text style={styles.photoBadgeText}>{spot.emoji} {spot.city}</Text>
+                </View>
+              </View>
+            ) : (
+              <View style={styles.photoFallback}>
+                <Text style={styles.modalEmoji}>{spot.emoji}</Text>
+              </View>
+            )}
+
             <View style={styles.modalHeader}>
-              <Text style={styles.modalEmoji}>{spot.emoji}</Text>
-              <Text style={styles.modalCity}>{spot.city}</Text>
               <Text style={styles.modalName}>{name}</Text>
               <Text style={styles.modalTagline}>{tagline}</Text>
             </View>
@@ -248,11 +368,51 @@ function SampleTourDetailModal({ spot, language, isPlaying, onPlay, onStop, onCl
               </Text>
             </TouchableOpacity>
 
+            {/* AI Trial セクション */}
+            <View style={styles.aiSection}>
+              <Text style={styles.aiSectionTitle}>🤖 {t2.askAi}</Text>
+              {!trialUsed ? (
+                <>
+                  <Text style={styles.aiSectionSubtitle}>{t2.askAiSubtitle}</Text>
+                  <TextInput
+                    style={styles.aiInput}
+                    value={aiQuestion}
+                    onChangeText={setAiQuestion}
+                    placeholder={t2.askAiInputPlaceholder}
+                    placeholderTextColor="#A6B0C2"
+                    editable={!aiAsking}
+                    maxLength={120}
+                    multiline
+                  />
+                  <TouchableOpacity
+                    style={[styles.aiSendButton, (!aiQuestion.trim() || aiAsking) && styles.aiSendButtonDisabled]}
+                    onPress={handleAskAi}
+                    disabled={!aiQuestion.trim() || aiAsking}
+                  >
+                    {aiAsking ? (
+                      <ActivityIndicator color="#FFFFFF" />
+                    ) : (
+                      <Text style={styles.aiSendButtonText}>{t2.askAiSend}</Text>
+                    )}
+                  </TouchableOpacity>
+                  {aiError && <Text style={styles.aiError}>{aiError}</Text>}
+                </>
+              ) : aiAnswer ? null : (
+                <Text style={styles.aiUsedText}>{t2.askAiUsed}</Text>
+              )}
+              {aiAnswer && (
+                <View style={styles.aiAnswerBox}>
+                  <Text style={styles.aiAnswerText}>{aiAnswer}</Text>
+                  <Text style={styles.aiUsedTextSmall}>{t2.askAiUsed}</Text>
+                </View>
+              )}
+            </View>
+
             {/* 朗読テキストもスクロール可能に表示（学習用） */}
             <Text style={styles.transcript}>{audioText}</Text>
           </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -355,6 +515,79 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   mapHintText: { fontSize: 11, color: '#FFFFFF', fontWeight: '500' },
+  // 写真
+  photoBox: {
+    height: 200,
+    borderRadius: 14,
+    overflow: 'hidden',
+    backgroundColor: '#E0E4EA',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
+  },
+  photo: { width: '100%', height: '100%' },
+  photoBadge: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    backgroundColor: 'rgba(26,34,48,0.78)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+  },
+  photoBadgeText: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
+  photoFallback: {
+    height: 200,
+    borderRadius: 14,
+    backgroundColor: '#EEF1F5',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
+  },
+  // AI Trial
+  aiSection: {
+    marginTop: 20,
+    padding: 16,
+    backgroundColor: '#F4F7FF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#D9E2FF',
+  },
+  aiSectionTitle: { fontSize: 15, fontWeight: '700', color: '#1A2230' },
+  aiSectionSubtitle: { fontSize: 12, color: '#52606D', marginTop: 4 },
+  aiInput: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#D7DCE2',
+    borderRadius: 10,
+    padding: 12,
+    marginTop: 10,
+    minHeight: 64,
+    fontSize: 14,
+    color: '#1A2230',
+    textAlignVertical: 'top',
+  },
+  aiSendButton: {
+    marginTop: 10,
+    paddingVertical: 12,
+    backgroundColor: '#4361ee',
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  aiSendButtonDisabled: { backgroundColor: '#C9CFD8' },
+  aiSendButtonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '600' },
+  aiError: { color: '#E53E3E', fontSize: 12, marginTop: 8 },
+  aiUsedText: { fontSize: 12, color: '#7A8492', marginTop: 8 },
+  aiUsedTextSmall: { fontSize: 11, color: '#7A8492', marginTop: 8 },
+  aiAnswerBox: {
+    marginTop: 12,
+    padding: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    borderLeftWidth: 3,
+    borderLeftColor: '#4361ee',
+  },
+  aiAnswerText: { fontSize: 14, color: '#1A2230', lineHeight: 21 },
   playButton: {
     flexDirection: 'row',
     alignItems: 'center',

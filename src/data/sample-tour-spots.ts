@@ -33,6 +33,9 @@ export interface SampleTourSpot {
   // 音声ガイドの本文（1分前後の朗読、最重要）
   audio_text_en: string;
   audio_text_ja: string;
+  // 1.0.5 (Build 44+): 実 DB スポットへの紐付け
+  // これがあれば DB から photo / 実説明 / 周辺情報を取得できる
+  db_spot_id?: string;
 }
 
 export const SAMPLE_TOUR_SPOTS: SampleTourSpot[] = [
@@ -46,6 +49,7 @@ export const SAMPLE_TOUR_SPOTS: SampleTourSpot[] = [
     emoji: '⛩️',
     latitude: 35.7148,
     longitude: 139.7967,
+    db_spot_id: '0fd18ba1', // 浅草寺 本堂 / Senso-ji Temple Main Hall (temple)
     tagline_en: "Tokyo's oldest temple, founded in 645 AD",
     tagline_ja: '東京最古の寺院、645年創建',
     description_en:
@@ -82,6 +86,8 @@ export const SAMPLE_TOUR_SPOTS: SampleTourSpot[] = [
     emoji: '⛩️',
     latitude: 35.6764,
     longitude: 139.6993,
+    // 明治神宮本殿は DB 未登録、敷地内の清正井で代替 (Google Places では神宮全体の写真取得可)
+    db_spot_id: '63da6946',
     tagline_en: 'A 70-hectare forest sanctuary in the heart of Tokyo',
     tagline_ja: '東京の中心にある70ヘクタールの森の社',
     description_en:
@@ -120,6 +126,7 @@ export const SAMPLE_TOUR_SPOTS: SampleTourSpot[] = [
     emoji: '🌆',
     latitude: 35.6595,
     longitude: 139.7005,
+    db_spot_id: 'ba1a0d72', // 区渋谷交差点 / Shibuya Crossing Historic Site
     tagline_en: "The world's busiest pedestrian crossing",
     tagline_ja: '世界一忙しい歩行者交差点',
     description_en:
@@ -160,6 +167,7 @@ export const SAMPLE_TOUR_SPOTS: SampleTourSpot[] = [
     emoji: '⛩️',
     latitude: 34.9671,
     longitude: 135.7727,
+    db_spot_id: '3d266efd', // 外拝殿 / Outer Worship Hall (heritage)
     tagline_en: '10,000 vermillion torii gates winding up the mountain',
     tagline_ja: '山を登る朱色の千本鳥居',
     description_en:
@@ -200,6 +208,7 @@ export const SAMPLE_TOUR_SPOTS: SampleTourSpot[] = [
     emoji: '🏯',
     latitude: 35.0394,
     longitude: 135.7292,
+    db_spot_id: '43ed6894', // 金閣寺 / Kinkakuji Temple (temple)
     tagline_en: 'A three-story pavilion covered in pure gold leaf',
     tagline_ja: '純金箔で覆われた三層の楼閣',
     description_en:

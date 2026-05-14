@@ -29,6 +29,7 @@ import { fetchNearbySpots } from '../services/spots-api';
 import { SpeechService } from '../services/speech';
 import { Analytics } from '../services/analytics';
 import { Spot, SpotCategory } from '../types';
+import MapBrowseScreen from './MapBrowseScreen';
 
 interface Props {
   language: 'ja' | 'en';
@@ -193,7 +194,7 @@ export default function BrowseScreen({ language, onClose }: Props) {
         </View>
       </View>
 
-      {/* By City: 都市選択 → スポット一覧 */}
+      {/* By City: 都市選択 → MapBrowseScreen (Google Maps 風探索) */}
       {tab === 'city' && (
         <View style={styles.body}>
           {!selectedCityId ? (
@@ -214,17 +215,19 @@ export default function BrowseScreen({ language, onClose }: Props) {
                 </TouchableOpacity>
               )}
             />
-          ) : (
-            <SpotList
-              spots={spots}
-              loading={loading}
-              language={language}
-              onSpotTap={handleSpotTap}
-              onBack={() => { setSelectedCityId(null); setSpots([]); }}
-              backLabel={t.chooseCity}
-              headerLabel={CITIES.find(c => c.id === selectedCityId)?.[language === 'en' ? 'name_en' : 'name_ja'] || ''}
-            />
-          )}
+          ) : (() => {
+            const city = CITIES.find(c => c.id === selectedCityId)!;
+            return (
+              <MapBrowseScreen
+                cityId={city.id}
+                cityName={language === 'en' ? city.name_en : city.name_ja}
+                centerLat={city.lat}
+                centerLng={city.lng}
+                language={language}
+                onBack={() => { setSelectedCityId(null); setSpots([]); }}
+              />
+            );
+          })()}
         </View>
       )}
 

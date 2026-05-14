@@ -8,7 +8,13 @@ let currentSound: Audio.Sound | null = null;
 
 export const SpeechService = {
   // ガイドテキストを音声で読み上げ
-  async speak(text: string, language: 'ja' | 'en' = 'ja', audioUrl?: string): Promise<void> {
+  // 1.0.5: onDone コールバックで完了通知を受け取れるよう拡張
+  async speak(
+    text: string,
+    language: 'ja' | 'en' = 'ja',
+    audioUrl?: string,
+    onDone?: () => void
+  ): Promise<void> {
     // 既存の音声を停止
     await this.stop();
 
@@ -33,6 +39,7 @@ export const SpeechService = {
             currentSound = null;
             // 1.0.5: 完了時にレビュー誘導判定（成功体験直後）
             maybeRequestReview();
+            onDone?.();
           }
         });
         return;
@@ -66,8 +73,13 @@ export const SpeechService = {
       rate: 1.0,
       pitch: 0.9,
       ...(voiceId ? { voice: voiceId } : {}),
-      // 1.0.5: 完了時にレビュー誘導判定（成功体験直後）
-      onDone: () => { maybeRequestReview(); },
+      // 1.0.5: 完了時にレビュー誘導判定（成功体験直後）+ 呼び出し元へ通知
+      onDone: () => {
+        maybeRequestReview();
+        onDone?.();
+      },
+      // 1.0.5: 停止時にも UI 同期できるよう通知
+      onStopped: () => { onDone?.(); },
     });
   },
 

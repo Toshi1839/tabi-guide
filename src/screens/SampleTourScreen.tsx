@@ -74,16 +74,13 @@ export default function SampleTourScreen({ language, onClose }: Props) {
     });
     try {
       const text = language === 'en' ? spot.audio_text_en : spot.audio_text_ja;
-      await SpeechService.speak(text, language);
-      // 再生完了時に Analytics 記録
-      Analytics.trackEvent('sample_tour_completed', {
-        spot_id: spot.id,
-        language,
+      // onDone コールバックで完了/停止を検知 → UI 状態を同期
+      await SpeechService.speak(text, language, undefined, () => {
+        setIsPlaying(false);
+        Analytics.trackEvent('sample_tour_completed', { spot_id: spot.id, language });
       });
     } catch (e) {
-      // 失敗時もイベント記録
       Analytics.trackEvent('sample_tour_play_failed', { spot_id: spot.id });
-    } finally {
       setIsPlaying(false);
     }
   };
@@ -196,17 +193,19 @@ function SampleTourDetailModal({ spot, language, isPlaying, onPlay, onStop, onCl
       setAiError(null);
       return;
     }
-    // 写真取得
+    // 写真取得 (cancellable)
+    let cancelled = false;
     setPhotoLoading(true);
     fetchPlacePhoto({
       name: spot.name,
       lat: spot.latitude,
       lng: spot.longitude,
     })
-      .then(setPhotoUrl)
-      .finally(() => setPhotoLoading(false));
+      .then(url => { if (!cancelled) setPhotoUrl(url); })
+      .finally(() => { if (!cancelled) setPhotoLoading(false); });
     // Trial 使用状況確認
-    isSampleAiTrialUsed().then(used => setTrialUsed(used));
+    isSampleAiTrialUsed().then(used => { if (!cancelled) setTrialUsed(used); });
+    return () => { cancelled = true; };
   }, [spot?.id]);
 
   if (!spot) return null;

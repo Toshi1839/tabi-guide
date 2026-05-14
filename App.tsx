@@ -15,6 +15,7 @@ function getDeviceLanguage(): 'ja' | 'en' {
 }
 import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SpotCategory } from './src/types';
 import CategorySelectScreen from './src/screens/CategorySelectScreen';
 import GuideScreen from './src/screens/GuideScreen';
@@ -41,7 +42,17 @@ import {
 
 type Screen = 'onboarding' | 'onboarding_replay' | 'category' | 'guide';
 
+// 1.0.5: SafeAreaProvider で全画面をラップ (react-native-safe-area-context 要件)
+// クラッシュ対策の一環
 export default function App() {
+  return (
+    <SafeAreaProvider>
+      <AppContent />
+    </SafeAreaProvider>
+  );
+}
+
+function AppContent() {
   const [screen, setScreen] = useState<Screen>('category');
   const [selectedCategories, setSelectedCategories] = useState<SpotCategory[]>([]);
   const [selectedGenres, setSelectedGenres] = useState<string[]>([]);

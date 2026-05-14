@@ -122,11 +122,13 @@ export default function BrowseScreen({ language, onClose }: Props) {
     try {
       const text = language === 'en' ? (spot.audio_text_en || spot.audio_text || '') : spot.audio_text || '';
       if (!text) throw new Error('no audio text');
-      await SpeechService.speak(text, language);
-      Analytics.trackEvent('browse_play_completed', { spot_id: spot.id });
+      // onDone で完了/停止を検知 → UI 同期
+      await SpeechService.speak(text, language, undefined, () => {
+        setIsPlaying(false);
+        Analytics.trackEvent('browse_play_completed', { spot_id: spot.id });
+      });
     } catch {
       Analytics.trackEvent('browse_play_failed', { spot_id: spot.id });
-    } finally {
       setIsPlaying(false);
     }
   };

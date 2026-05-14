@@ -79,18 +79,23 @@ export default function MapBrowseScreen({ cityId, cityName, centerLat, centerLng
   const [selectedSpot, setSelectedSpot] = useState<Spot | null>(null);
   const regionDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // 表示範囲からスポットを取得（debounce付き）
+  // 表示範囲からスポットを取得（debounce付き、race condition 対策つき）
+  const fetchSeqRef = useRef(0);
   const loadSpotsForRegion = useCallback(async (r: RegionState) => {
+    const seq = ++fetchSeqRef.current;
     // latitudeDelta から半径を計算 (1度 ≒ 111km)
     const radiusM = Math.min(20000, Math.max(500, r.latitudeDelta * 111000 * 0.7));
     setLoading(true);
     try {
       const data = await fetchNearbySpots(r.latitude, r.longitude, radiusM, SIGHTSEEING_CATEGORIES);
-      setSpots(data.slice(0, 80)); // 表示は最大80マーカー（パフォーマンス確保）
+      // 新しいリクエストが来ていたら破棄（パンが速いとき）
+      if (seq !== fetchSeqRef.current) return;
+      // 表示は最大30マーカー（メモリ・描画コスト抑制でクラッシュ防止）
+      setSpots(data.slice(0, 30));
     } catch {
-      setSpots([]);
+      if (seq === fetchSeqRef.current) setSpots([]);
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) setLoading(false);
     }
   }, []);
 
@@ -98,12 +103,16 @@ export default function MapBrowseScreen({ cityId, cityName, centerLat, centerLng
   useEffect(() => {
     Analytics.trackEvent('map_browse_opened', { city_id: cityId });
     loadSpotsForRegion(region);
+    return () => {
+      if (regionDebounceRef.current) clearTimeout(regionDebounceRef.current);
+    };
   }, [cityId]); // eslint-disable-line
 
   const handleRegionChangeComplete = (r: RegionState) => {
     setRegion(r);
     if (regionDebounceRef.current) clearTimeout(regionDebounceRef.current);
-    regionDebounceRef.current = setTimeout(() => loadSpotsForRegion(r), 350);
+    // debounce 600ms に増加（連続パン時の API 過呼び防止）
+    regionDebounceRef.current = setTimeout(() => loadSpotsForRegion(r), 600);
   };
 
   const handleMarkerTap = (spot: Spot) => {
@@ -188,6 +197,7 @@ function SpotDetailModal({ spot, language, onClose }: { spot: Spot | null; langu
       setPhotoUrl(null);
       return;
     }
+    let cancelled = false;
     setPhotoLoading(true);
     fetchPlacePhoto({
       name: spot.name,
@@ -195,8 +205,9 @@ function SpotDetailModal({ spot, language, onClose }: { spot: Spot | null; langu
       lng: spot.longitude,
       address: spot.address || undefined,
     })
-      .then(setPhotoUrl)
-      .finally(() => setPhotoLoading(false));
+      .then(url => { if (!cancelled) setPhotoUrl(url); })
+      .finally(() => { if (!cancelled) setPhotoLoading(false); });
+    return () => { cancelled = true; };
   }, [spot?.id]);
 
   if (!spot) return null;
@@ -210,8 +221,11 @@ function SpotDetailModal({ spot, language, onClose }: { spot: Spot | null; langu
     setIsPlaying(true);
     Analytics.trackEvent('map_browse_play_start', { spot_id: spot.id });
     try {
-      await SpeechService.speak(audioText!, language);
-    } finally {
+      // onDone で完了/停止を検知 → UI 同期
+      await SpeechService.speak(audioText!, language, undefined, () => {
+        setIsPlaying(false);
+      });
+    } catch {
       setIsPlaying(false);
     }
   };

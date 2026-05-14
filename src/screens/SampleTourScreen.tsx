@@ -26,6 +26,17 @@ import { SAMPLE_TOUR_SPOTS, SampleTourSpot } from '../data/sample-tour-spots';
 import { SpeechService } from '../services/speech';
 import { Analytics } from '../services/analytics';
 
+// react-native-maps を条件付き import (GuideScreen と同じパターン)
+let MapView: any = View;
+let Marker: any = View;
+let PROVIDER_GOOGLE: any = undefined;
+if (Platform.OS !== 'web') {
+  const Maps = require('react-native-maps');
+  MapView = Maps.default;
+  Marker = Maps.Marker;
+  PROVIDER_GOOGLE = Maps.PROVIDER_GOOGLE;
+}
+
 interface Props {
   language: 'ja' | 'en';
   onClose: () => void;
@@ -182,6 +193,48 @@ function SampleTourDetailModal({ spot, language, isPlaying, onPlay, onStop, onCl
               <Text style={styles.modalTagline}>{tagline}</Text>
             </View>
 
+            {/* 地図プレビュー — 「あたかも自分がそこにいるような」体験 */}
+            {Platform.OS !== 'web' && (
+              <View style={styles.mapContainer}>
+                <MapView
+                  style={styles.map}
+                  provider={PROVIDER_GOOGLE}
+                  initialRegion={{
+                    latitude: spot.latitude,
+                    longitude: spot.longitude,
+                    latitudeDelta: 0.005,
+                    longitudeDelta: 0.005,
+                  }}
+                  scrollEnabled={true}
+                  zoomEnabled={true}
+                  pitchEnabled={false}
+                  rotateEnabled={false}
+                  showsUserLocation={false}
+                  showsPointsOfInterest={true}
+                  showsCompass={false}
+                  mapType="standard"
+                >
+                  <Marker
+                    coordinate={{
+                      latitude: spot.latitude,
+                      longitude: spot.longitude,
+                    }}
+                    title={name}
+                    description={tagline}
+                  >
+                    <View style={styles.mapMarker}>
+                      <Text style={styles.mapMarkerEmoji}>{spot.emoji}</Text>
+                    </View>
+                  </Marker>
+                </MapView>
+                <View style={styles.mapHintBox}>
+                  <Text style={styles.mapHintText}>
+                    {language === 'en' ? '📍 Pinch to zoom · Drag to explore' : '📍 ピンチで拡大 · ドラッグで探索'}
+                  </Text>
+                </View>
+              </View>
+            )}
+
             <Text style={styles.modalDescription}>{description}</Text>
 
             {/* 大きな再生ボタン */}
@@ -267,6 +320,41 @@ const styles = StyleSheet.create({
   modalName: { fontSize: 22, fontWeight: '700', color: '#1A2230', marginTop: 4, textAlign: 'center' },
   modalTagline: { fontSize: 14, color: '#52606D', marginTop: 6, textAlign: 'center' },
   modalDescription: { fontSize: 14, color: '#1A2230', lineHeight: 21, marginTop: 12 },
+  mapContainer: {
+    height: 220,
+    marginTop: 16,
+    borderRadius: 14,
+    overflow: 'hidden',
+    backgroundColor: '#E0E4EA',
+  },
+  map: { flex: 1 },
+  mapMarker: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    borderWidth: 2,
+    borderColor: '#4361ee',
+  },
+  mapMarkerEmoji: { fontSize: 22 },
+  mapHintBox: {
+    position: 'absolute',
+    bottom: 8,
+    left: 8,
+    right: 8,
+    backgroundColor: 'rgba(26,34,48,0.8)',
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  mapHintText: { fontSize: 11, color: '#FFFFFF', fontWeight: '500' },
   playButton: {
     flexDirection: 'row',
     alignItems: 'center',

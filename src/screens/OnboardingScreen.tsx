@@ -493,11 +493,11 @@ export default function OnboardingScreen({ language, onComplete, isReplay = fals
       case '6': return (
         <Slide6
           language={language}
-          // 初回のみ Sample Tour 誘導ボタンを表示（再生時は非表示）
+          // Sample Tour 誘導ボタン: 初回も再生時も両方表示する
+          // （再生時は AsyncStorage 書き込みなし、戻り先がカテゴリ画面なのは同じ）
           onTrySampleTour={
-            !isReplay && onCompleteShowSampleTour
+            onCompleteShowSampleTour
               ? async () => {
-                  // 完了処理 → Sample Tour を即時表示
                   await handleComplete();
                   onCompleteShowSampleTour();
                 }

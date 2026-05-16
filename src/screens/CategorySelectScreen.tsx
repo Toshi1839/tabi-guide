@@ -16,7 +16,8 @@ import { CATEGORIES, RESTAURANT_GENRES } from '../data/categories';
 import { SpotCategory } from '../types';
 import ModeToggle from '../components/ModeToggle';
 import SampleTourScreen from './SampleTourScreen';
-import BrowseScreen from './BrowseScreen';
+// 1.0.5 (Build 46): Browse は Sample Tour に統合のため非表示化（コード残置）
+// import BrowseScreen from './BrowseScreen';
 import FeedbackMenu from '../components/FeedbackMenu';
 
 const { width } = Dimensions.get('window');
@@ -121,8 +122,8 @@ export default function CategorySelectScreen({ onStart, isPremium, isAiChatPremi
       onSampleTourShown?.();
     }
   }, [initiallyShowSampleTour, onSampleTourShown]);
-  // 1.0.5: Browse Screen の表示状態（位置情報なしでスポット一覧閲覧可能）
-  const [showBrowse, setShowBrowse] = useState(false);
+  // 1.0.5: Browse Screen の表示状態は Build 46 で削除（Sample Tour に統合）
+  // const [showBrowse, setShowBrowse] = useState(false);
   // 1.0.5: フィードバックメニュー（★アプリ評価／問い合わせ／バグ報告）
   const [showFeedback, setShowFeedback] = useState(false);
 
@@ -246,27 +247,8 @@ export default function CategorySelectScreen({ onStart, isPremium, isAiChatPremi
           <Text style={styles.sampleTourChevron}>›</Text>
         </TouchableOpacity>
 
-        {/* 1.0.5: Browse 訴求バナー（位置情報なしでスポット閲覧）*/}
-        <TouchableOpacity
-          style={styles.browseBanner}
-          onPress={() => setShowBrowse(true)}
-          activeOpacity={0.85}
-        >
-          <View style={styles.browseIcon}>
-            <Text style={styles.browseEmoji}>📚</Text>
-          </View>
-          <View style={styles.browseBody}>
-            <Text style={styles.browseTitle}>
-              {language === 'en' ? 'Browse All Sites' : '一覧から探す'}
-            </Text>
-            <Text style={styles.browseSubtitle} numberOfLines={2}>
-              {language === 'en'
-                ? 'Explore Japan by city or category — perfect for trip planning'
-                : '都市・カテゴリ別にスポットを閲覧。旅行前の下調べに'}
-            </Text>
-          </View>
-          <Text style={styles.browseChevron}>›</Text>
-        </TouchableOpacity>
+        {/* 1.0.5 (Build 46): Browse バナーは Sample Tour に統合のため削除
+            周辺スポット探索は Sample Tour 詳細モーダルの地図上で完結する */}
 
         {/* 通常カテゴリ */}
         <View style={styles.selectAllRow}>
@@ -445,18 +427,7 @@ export default function CategorySelectScreen({ onStart, isPremium, isAiChatPremi
         />
       </Modal>
 
-      {/* 1.0.5: Browse All Sites 全画面モーダル */}
-      <Modal
-        visible={showBrowse}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setShowBrowse(false)}
-      >
-        <BrowseScreen
-          language={language}
-          onClose={() => setShowBrowse(false)}
-        />
-      </Modal>
+      {/* 1.0.5 (Build 46): Browse モーダルは削除（Sample Tour に統合） */}
 
       {/* 1.0.5: フィードバックメニュー */}
       <FeedbackMenu

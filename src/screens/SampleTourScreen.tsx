@@ -32,18 +32,34 @@ import { Analytics } from '../services/analytics';
 import { fetchPlacePhoto } from '../services/place-photo';
 import { isSampleAiTrialUsed, markSampleAiTrialUsed } from '../services/sample-ai-trial';
 import { sendChatMessage } from '../services/claude-chat';
-import { Spot } from '../types';
+import { fetchNearbySpots } from '../services/spots-api';
+import { Spot, SpotCategory } from '../types';
 
 // react-native-maps を条件付き import (GuideScreen と同じパターン)
 let MapView: any = View;
 let Marker: any = View;
+let Callout: any = View;
 let PROVIDER_GOOGLE: any = undefined;
 if (Platform.OS !== 'web') {
   const Maps = require('react-native-maps');
   MapView = Maps.default;
   Marker = Maps.Marker;
+  Callout = Maps.Callout;
   PROVIDER_GOOGLE = Maps.PROVIDER_GOOGLE;
 }
+
+// 周辺スポットのカテゴリ（観光向け）
+const NEARBY_CATEGORIES: SpotCategory[] = ['temple', 'historical', 'heritage', 'museum', 'viewpoint', 'nature', 'attraction'];
+
+const NEARBY_CATEGORY_EMOJI: Record<string, string> = {
+  temple: '🛕',
+  historical: '🏯',
+  heritage: '🏛️',
+  museum: '🖼️',
+  viewpoint: '🌄',
+  nature: '🌿',
+  attraction: '✨',
+};
 
 interface Props {
   language: 'ja' | 'en';
@@ -184,6 +200,10 @@ function SampleTourDetailModal({ spot, language, isPlaying, onPlay, onStop, onCl
   const [aiAsking, setAiAsking] = useState(false);
   const [aiAnswer, setAiAnswer] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
+  // 1.0.5 (Build 46): 周辺スポット (中心スポット周辺 1km 以内、最大 20件)
+  const [nearbySpots, setNearbySpots] = useState<Spot[]>([]);
+  // 周辺スポットの音声再生状態 (タップしたピンの id)
+  const [playingNearbyId, setPlayingNearbyId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!spot) {
@@ -191,8 +211,12 @@ function SampleTourDetailModal({ spot, language, isPlaying, onPlay, onStop, onCl
       setAiQuestion('');
       setAiAnswer(null);
       setAiError(null);
+      setNearbySpots([]);
+      setPlayingNearbyId(null);
       return;
     }
+    // スポット切替時にも周辺音声状態リセット
+    setPlayingNearbyId(null);
     // 写真取得 (cancellable)
     let cancelled = false;
     setPhotoLoading(true);
@@ -205,8 +229,36 @@ function SampleTourDetailModal({ spot, language, isPlaying, onPlay, onStop, onCl
       .finally(() => { if (!cancelled) setPhotoLoading(false); });
     // Trial 使用状況確認
     isSampleAiTrialUsed().then(used => { if (!cancelled) setTrialUsed(used); });
+    // 周辺スポット取得 (半径 1km、観光カテゴリ、最大 20件)
+    fetchNearbySpots(spot.latitude, spot.longitude, 1000, NEARBY_CATEGORIES)
+      .then(data => {
+        if (cancelled) return;
+        // 中心スポット自身 (db_spot_id) は除外
+        const filtered = data.filter(s => s.id !== spot.db_spot_id).slice(0, 20);
+        setNearbySpots(filtered);
+      })
+      .catch(() => { if (!cancelled) setNearbySpots([]); });
     return () => { cancelled = true; };
   }, [spot?.id]);
+
+  // 周辺スポットの音声再生
+  const handleNearbyPlay = async (s: Spot) => {
+    const text = language === 'en' ? (s.audio_text_en || s.audio_text || '') : (s.audio_text || '');
+    if (!text) return;
+    setPlayingNearbyId(s.id);
+    Analytics.trackEvent('sample_nearby_play', { spot_id: s.id, lang: language });
+    try {
+      await SpeechService.speak(text, language, undefined, () => {
+        setPlayingNearbyId(curr => (curr === s.id ? null : curr));
+      });
+    } catch {
+      setPlayingNearbyId(null);
+    }
+  };
+  const handleNearbyStop = async () => {
+    await SpeechService.stop();
+    setPlayingNearbyId(null);
+  };
 
   if (!spot) return null;
   const name = language === 'en' ? spot.name_en : spot.name;
@@ -312,7 +364,7 @@ function SampleTourDetailModal({ spot, language, isPlaying, onPlay, onStop, onCl
               <Text style={styles.modalTagline}>{tagline}</Text>
             </View>
 
-            {/* 地図プレビュー — 「あたかも自分がそこにいるような」体験 */}
+            {/* 地図プレビュー + 周辺スポット探索 — 「ご近所散策」体験 */}
             {Platform.OS !== 'web' && (
               <View style={styles.mapContainer}>
                 <MapView
@@ -321,8 +373,8 @@ function SampleTourDetailModal({ spot, language, isPlaying, onPlay, onStop, onCl
                   initialRegion={{
                     latitude: spot.latitude,
                     longitude: spot.longitude,
-                    latitudeDelta: 0.005,
-                    longitudeDelta: 0.005,
+                    latitudeDelta: 0.012,
+                    longitudeDelta: 0.012,
                   }}
                   scrollEnabled={true}
                   zoomEnabled={true}
@@ -333,6 +385,7 @@ function SampleTourDetailModal({ spot, language, isPlaying, onPlay, onStop, onCl
                   showsCompass={false}
                   mapType="standard"
                 >
+                  {/* 中心スポット (Sample Tour で選んだスポット) — 強調マーカー */}
                   <Marker
                     coordinate={{
                       latitude: spot.latitude,
@@ -341,14 +394,62 @@ function SampleTourDetailModal({ spot, language, isPlaying, onPlay, onStop, onCl
                     title={name}
                     description={tagline}
                   >
-                    <View style={styles.mapMarker}>
+                    <View style={styles.mapMarkerCentral}>
                       <Text style={styles.mapMarkerEmoji}>{spot.emoji}</Text>
                     </View>
                   </Marker>
+
+                  {/* 周辺スポット — 通常マーカー + Callout */}
+                  {nearbySpots.map(ns => {
+                    const nsName = language === 'en' ? (ns.name_en || ns.name) : ns.name;
+                    const playing = playingNearbyId === ns.id;
+                    const hasAudio = !!((language === 'en' ? (ns.audio_text_en || ns.audio_text) : ns.audio_text) || '').trim();
+                    return (
+                      <Marker
+                        key={ns.id}
+                        coordinate={{ latitude: ns.latitude, longitude: ns.longitude }}
+                      >
+                        <View style={styles.mapMarkerNearby}>
+                          <Text style={styles.mapMarkerNearbyEmoji}>
+                            {NEARBY_CATEGORY_EMOJI[ns.category] || '📍'}
+                          </Text>
+                        </View>
+                        {/* タップで Callout (吹き出し) — モーダルではなく地図内ポップアップ */}
+                        <Callout
+                          tooltip={false}
+                          onPress={() => {
+                            if (!hasAudio) return;
+                            if (playing) handleNearbyStop();
+                            else handleNearbyPlay(ns);
+                          }}
+                        >
+                          <View style={styles.calloutBox}>
+                            <Text style={styles.calloutName} numberOfLines={1}>{nsName}</Text>
+                            {ns.address ? (
+                              <Text style={styles.calloutAddress} numberOfLines={1}>{ns.address}</Text>
+                            ) : null}
+                            {hasAudio ? (
+                              <Text style={styles.calloutAction}>
+                                {playing
+                                  ? (language === 'en' ? '⏹ Tap to stop' : '⏹ タップで停止')
+                                  : (language === 'en' ? '▶ Tap to listen' : '▶ タップで音声再生')}
+                              </Text>
+                            ) : (
+                              <Text style={styles.calloutNoAudio}>
+                                {language === 'en' ? 'No audio yet' : '音声なし'}
+                              </Text>
+                            )}
+                          </View>
+                        </Callout>
+                      </Marker>
+                    );
+                  })}
                 </MapView>
                 <View style={styles.mapHintBox}>
                   <Text style={styles.mapHintText}>
-                    {language === 'en' ? '📍 Pinch to zoom · Drag to explore' : '📍 ピンチで拡大 · ドラッグで探索'}
+                    {language === 'en'
+                      ? `📍 ${nearbySpots.length} nearby spots · Tap pins to explore`
+                      : `📍 周辺 ${nearbySpots.length} スポット · ピンをタップで音声再生`}
                   </Text>
                 </View>
               </View>
@@ -502,6 +603,48 @@ const styles = StyleSheet.create({
     borderColor: '#4361ee',
   },
   mapMarkerEmoji: { fontSize: 22 },
+  // 中心スポット (Sample Tour 5)
+  mapMarkerCentral: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.3,
+    shadowRadius: 5,
+    shadowOffset: { width: 0, height: 2 },
+    borderWidth: 3,
+    borderColor: '#E53E3E',
+  },
+  // 周辺スポット
+  mapMarkerNearby: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.18,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
+    borderWidth: 1.5,
+    borderColor: '#4361ee',
+  },
+  mapMarkerNearbyEmoji: { fontSize: 16 },
+  // Callout (地図内吹き出し)
+  calloutBox: {
+    minWidth: 160,
+    maxWidth: 240,
+    paddingHorizontal: 4,
+    paddingVertical: 4,
+  },
+  calloutName: { fontSize: 13, fontWeight: '700', color: '#1A2230' },
+  calloutAddress: { fontSize: 11, color: '#7A8492', marginTop: 2 },
+  calloutAction: { fontSize: 12, color: '#4361ee', fontWeight: '600', marginTop: 6 },
+  calloutNoAudio: { fontSize: 11, color: '#A6B0C2', marginTop: 6 },
   mapHintBox: {
     position: 'absolute',
     bottom: 8,

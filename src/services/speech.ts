@@ -21,8 +21,8 @@ export const SpeechService = {
     // 1.0.5: 音声再生回数をカウント（レビュー誘導の閾値判定用）
     onAudioPlay();
 
-    // audio_urlがある場合はWaveNet MP3を再生
-    if (audioUrl && language === 'ja') {
+    // audio_urlがある場合は事前生成 MP3 を再生 (ja: WaveNet / en: Neural2、1.0.5〜言語不問)
+    if (audioUrl) {
       try {
         await Audio.setAudioModeAsync({
           playsInSilentModeIOS: true,

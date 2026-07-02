@@ -429,8 +429,8 @@ export default function GuideScreen({ selectedCategories, selectedGenres, isPrem
   const handleAudioPress = useCallback((spot: Spot) => {
     SpeechService.stop();
     const text = language === 'en' && spot.audio_text_en ? spot.audio_text_en : spot.audio_text;
-    // 日本語の場合はWaveNet audio_urlを優先使用
-    const audioUrl = language === 'ja' ? spot.audio_url : undefined;
+    // 事前生成 MP3 があれば優先使用 (ja: WaveNet / en: Neural2)、なければ端末 TTS
+    const audioUrl = language === 'en' ? spot.audio_url_en : spot.audio_url;
     SpeechService.speak(text, language, audioUrl);
   }, [language]);
 

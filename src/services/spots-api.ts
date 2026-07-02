@@ -97,6 +97,21 @@ export async function fetchNearbySpots(
       return fallbackToLocal(lat, lng, radiusM, categories);
     }
 
+    // 1.0.5: nearby_spots RPC の返却列に audio_url_en が含まれないため、
+    // 事前生成済み英語 MP3 の URL を一括取得してマージする（1 クエリ、失敗しても致命的でない）
+    const audioUrlEnMap = new Map<string, string>();
+    try {
+      const ids = spots.map((r: any) => r.id);
+      const { data: audioRows } = await supabase
+        .from('spots')
+        .select('id,audio_url_en')
+        .in('id', ids)
+        .not('audio_url_en', 'is', null);
+      for (const r of audioRows ?? []) {
+        if (r.audio_url_en) audioUrlEnMap.set(r.id, r.audio_url_en);
+      }
+    } catch {}
+
     return spots.map((row: any) => ({
       id: row.id,
       name: row.name,
@@ -120,6 +135,7 @@ export async function fetchNearbySpots(
       rating: row.rating,
       tabelog_url: row.tabelog_url,
       audio_url: row.audio_url,
+      audio_url_en: audioUrlEnMap.get(row.id),
     }));
   } catch (e) {
     console.error('fetchNearbySpots error:', e);

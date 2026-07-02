@@ -90,8 +90,10 @@ export default function SampleTourScreen({ language, onClose }: Props) {
     });
     try {
       const text = language === 'en' ? spot.audio_text_en : spot.audio_text_ja;
+      // 1.0.5: 英語は事前生成 Neural2 MP3 があれば優先 (なければ端末 TTS)
+      const audioUrl = language === 'en' ? spot.audio_url_en : undefined;
       // onDone コールバックで完了/停止を検知 → UI 状態を同期
-      await SpeechService.speak(text, language, undefined, () => {
+      await SpeechService.speak(text, language, audioUrl, () => {
         setIsPlaying(false);
         Analytics.trackEvent('sample_tour_completed', { spot_id: spot.id, language });
       });
@@ -202,6 +204,8 @@ function SampleTourDetailModal({ spot, language, isPlaying, onPlay, onStop, onCl
   const [aiError, setAiError] = useState<string | null>(null);
   // 1.0.5 (Build 46): 周辺スポット (中心スポット周辺 1km 以内、最大 20件)
   const [nearbySpots, setNearbySpots] = useState<Spot[]>([]);
+  // Build 48: 周辺スポット取得中フラグ（初回コールドスタート対策）
+  const [nearbyLoading, setNearbyLoading] = useState(false);
   // 周辺スポットの音声再生状態 (タップしたピンの id)
   const [playingNearbyId, setPlayingNearbyId] = useState<string | null>(null);
 
@@ -212,6 +216,7 @@ function SampleTourDetailModal({ spot, language, isPlaying, onPlay, onStop, onCl
       setAiAnswer(null);
       setAiError(null);
       setNearbySpots([]);
+      setNearbyLoading(false);
       setPlayingNearbyId(null);
       return;
     }
@@ -230,6 +235,8 @@ function SampleTourDetailModal({ spot, language, isPlaying, onPlay, onStop, onCl
     // Trial 使用状況確認
     isSampleAiTrialUsed().then(used => { if (!cancelled) setTrialUsed(used); });
     // 周辺スポット取得 (半径 1km、観光カテゴリ、最大 20件)
+    setNearbyLoading(true);
+    setNearbySpots([]);
     fetchNearbySpots(spot.latitude, spot.longitude, 1000, NEARBY_CATEGORIES)
       .then(data => {
         if (cancelled) return;
@@ -237,7 +244,8 @@ function SampleTourDetailModal({ spot, language, isPlaying, onPlay, onStop, onCl
         const filtered = data.filter(s => s.id !== spot.db_spot_id).slice(0, 20);
         setNearbySpots(filtered);
       })
-      .catch(() => { if (!cancelled) setNearbySpots([]); });
+      .catch(() => { if (!cancelled) setNearbySpots([]); })
+      .finally(() => { if (!cancelled) setNearbyLoading(false); });
     return () => { cancelled = true; };
   }, [spot?.id]);
 
@@ -248,7 +256,9 @@ function SampleTourDetailModal({ spot, language, isPlaying, onPlay, onStop, onCl
     setPlayingNearbyId(s.id);
     Analytics.trackEvent('sample_nearby_play', { spot_id: s.id, lang: language });
     try {
-      await SpeechService.speak(text, language, undefined, () => {
+      // 1.0.5: 事前生成 MP3 があれば優先 (en: Neural2 / ja: WaveNet)
+      const audioUrl = language === 'en' ? s.audio_url_en : s.audio_url;
+      await SpeechService.speak(text, language, audioUrl, () => {
         setPlayingNearbyId(curr => (curr === s.id ? null : curr));
       });
     } catch {
@@ -368,6 +378,9 @@ function SampleTourDetailModal({ spot, language, isPlaying, onPlay, onStop, onCl
             {Platform.OS !== 'web' && (
               <View style={styles.mapContainer}>
                 <MapView
+                  // Build 48: nearbySpots が空→件数あり に変わったら MapView を再マウントして
+                  // マーカー取りこぼし（初回コールドスタート）を防ぐ
+                  key={`map-${spot.id}-${nearbySpots.length > 0 ? 'with-nearby' : 'central-only'}`}
                   style={styles.map}
                   provider={PROVIDER_GOOGLE}
                   initialRegion={{
@@ -447,9 +460,11 @@ function SampleTourDetailModal({ spot, language, isPlaying, onPlay, onStop, onCl
                 </MapView>
                 <View style={styles.mapHintBox}>
                   <Text style={styles.mapHintText}>
-                    {language === 'en'
-                      ? `📍 ${nearbySpots.length} nearby spots · Tap pins to explore`
-                      : `📍 周辺 ${nearbySpots.length} スポット · ピンをタップで音声再生`}
+                    {nearbyLoading
+                      ? (language === 'en' ? '📍 Loading nearby spots…' : '📍 周辺スポットを読み込み中…')
+                      : (language === 'en'
+                          ? `📍 ${nearbySpots.length} nearby spots · Tap pins to explore`
+                          : `📍 周辺 ${nearbySpots.length} スポット · ピンをタップで音声再生`)}
                   </Text>
                 </View>
               </View>

@@ -38,7 +38,8 @@ export interface Spot {
   opening_hours?: string;
   rating?: number;
   tabelog_url?: string;
-  audio_url?: string;      // WaveNet TTS音声ファイルURL
+  audio_url?: string;      // WaveNet TTS音声ファイルURL (日本語)
+  audio_url_en?: string;   // Neural2 TTS音声ファイルURL (英語、1.0.5〜)
   _isFallback?: boolean;   // 半径拡大フォールバックで取得（ジャンルフィルタースキップ用）
   _isCraftBeer?: boolean;  // Google Places APIから取得したクラフトビール店
 }

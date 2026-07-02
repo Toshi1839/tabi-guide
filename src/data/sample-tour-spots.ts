@@ -36,12 +36,16 @@ export interface SampleTourSpot {
   // 1.0.5 (Build 44+): 実 DB スポットへの紐付け
   // これがあれば DB から photo / 実説明 / 周辺情報を取得できる
   db_spot_id?: string;
+  // 1.0.5 (Build 47+): 事前生成した英語 Neural2 MP3 の URL
+  // scripts/generate-tts-english.js で生成後にここへ貼る。なければ端末 TTS
+  audio_url_en?: string;
 }
 
 export const SAMPLE_TOUR_SPOTS: SampleTourSpot[] = [
   // 1. 浅草寺 — 訪日 No.1 訪問地、東京最古の寺
   {
     id: 'sample_sensoji',
+    audio_url_en: 'https://wnyaofugzxfnwvmqluer.supabase.co/storage/v1/object/public/audio-en/sample/sample_sensoji.mp3',
     name: '浅草寺',
     name_en: 'Sensoji Temple',
     category: 'temple',
@@ -79,6 +83,7 @@ export const SAMPLE_TOUR_SPOTS: SampleTourSpot[] = [
   // 2. 明治神宮 — 東京最大の神社、原宿/渋谷からアクセス良
   {
     id: 'sample_meiji_jingu',
+    audio_url_en: 'https://wnyaofugzxfnwvmqluer.supabase.co/storage/v1/object/public/audio-en/sample/sample_meiji_jingu.mp3',
     name: '明治神宮',
     name_en: 'Meiji Shrine',
     category: 'shrine',
@@ -119,6 +124,7 @@ export const SAMPLE_TOUR_SPOTS: SampleTourSpot[] = [
   // 3. 渋谷スクランブル交差点 — 現代日本の象徴、Instagram必至
   {
     id: 'sample_shibuya_crossing',
+    audio_url_en: 'https://wnyaofugzxfnwvmqluer.supabase.co/storage/v1/object/public/audio-en/sample/sample_shibuya_crossing.mp3',
     name: '渋谷スクランブル交差点',
     name_en: 'Shibuya Scramble Crossing',
     category: 'modern',
@@ -160,6 +166,7 @@ export const SAMPLE_TOUR_SPOTS: SampleTourSpot[] = [
   // 4. 伏見稲荷大社 — 京都、Instagram映え、千本鳥居
   {
     id: 'sample_fushimi_inari',
+    audio_url_en: 'https://wnyaofugzxfnwvmqluer.supabase.co/storage/v1/object/public/audio-en/sample/sample_fushimi_inari.mp3',
     name: '伏見稲荷大社',
     name_en: 'Fushimi Inari Taisha',
     category: 'shrine',
@@ -201,6 +208,7 @@ export const SAMPLE_TOUR_SPOTS: SampleTourSpot[] = [
   // 5. 金閣寺 — 京都クラシック、建築美
   {
     id: 'sample_kinkakuji',
+    audio_url_en: 'https://wnyaofugzxfnwvmqluer.supabase.co/storage/v1/object/public/audio-en/sample/sample_kinkakuji.mp3',
     name: '金閣寺',
     name_en: 'Kinkakuji (Temple of the Golden Pavilion)',
     category: 'architecture',

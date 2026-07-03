@@ -1,7 +1,9 @@
 # AI街歩きガイド (tabi-guide)
 
 ## 現在のビルド
-- バージョン: 1.0.3 (38) — TestFlight 配信中
+- App Store 配信中: 1.0.4 (39) / TestFlight: 1.0.5 (46)
+- 次ビルド: 47（英語 Neural2 音声対応、コミット a77dd19 反映）
+- 最新の状態は `.claude/session-log-2026-05-25.md` 参照
 
 ## 主要ドキュメント
 - [収益化戦略](docs/monetization.md) — 課金モデル、エリアパック構想、ASO、5/1データ分析

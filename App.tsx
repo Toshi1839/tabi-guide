@@ -224,7 +224,15 @@ function AppContent() {
     return (
       <>
         <StatusBar style="auto" />
-        <OnboardingScreen language={language} onComplete={() => setScreen('category')} isReplay />
+        <OnboardingScreen
+          language={language}
+          onComplete={() => setScreen('category')}
+          isReplay
+          onCompleteShowSampleTour={() => {
+            setAutoShowSampleTour(true);
+            setScreen('category');
+          }}
+        />
       </>
     );
   }

@@ -1,9 +1,10 @@
 # AI街歩きガイド (tabi-guide)
 
 ## 現在のビルド
-- App Store 配信中: 1.0.4 (39) / TestFlight: 1.0.5 (46)
-- 次ビルド: 47（英語 Neural2 音声対応、コミット a77dd19 反映）
-- 最新の状態は `.claude/session-log-2026-05-25.md` 参照
+- App Store 配信中: **1.0.5 (Build 48)**（2026-05-21 提出 → 5/22 承認・自動リリース）
+- ⚠️ **英語 Neural2 音声コード（コミット a77dd19、5/25）は Build 48 に未収録・未配信**。出すなら次ビルド 49
+- 1.0.6 は当面凍結（2026-06-05 確定、持続可能性フェーズ）。Supabase は 7/1 に Free Plan 移行済み
+- 最新の状態は `.claude/session-log-2026-07-01.md` と `docs/monetization.md` 参照
 
 ## 主要ドキュメント
 - [収益化戦略](docs/monetization.md) — 課金モデル、エリアパック構想、ASO、5/1データ分析

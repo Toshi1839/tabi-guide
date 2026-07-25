@@ -144,7 +144,9 @@ export default function SpotCard({ spot, onAudioPress, onDismiss, isPremium, isA
     <View style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.categoryIcon}>{category?.icon}</Text>
-        <Text style={styles.categoryLabel}>{category?.label}</Text>
+        <Text style={styles.categoryLabel}>
+          {language === 'en' ? (category?.label_en ?? category?.label) : category?.label}
+        </Text>
         <TouchableOpacity onPress={handleDismiss} style={styles.dismissButton}>
           <Text style={styles.dismissText}>x</Text>
         </TouchableOpacity>

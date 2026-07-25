@@ -1,0 +1,122 @@
+import { Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  initConnection,
+  endConnection,
+  getProducts,
+  requestPurchase,
+  getAvailablePurchases,
+  purchaseUpdatedListener,
+  purchaseErrorListener,
+  finishTransaction,
+  type ProductPurchase,
+  type PurchaseError,
+  type Subscription as IAPSubscription,
+} from 'react-native-iap';
+
+// App Store Connect / Google Play で設定する商品ID
+export const PRODUCT_ID = Platform.OS === 'ios'
+  ? 'com.tabishiroguide.restaurantpack'
+  : 'restaurant_pack';
+
+const PREMIUM_STORAGE_KEY = 'is_premium_purchased';
+
+// 購入済み状態をローカルに保存
+export async function savePremiumStatus(value: boolean): Promise<void> {
+  await AsyncStorage.setItem(PREMIUM_STORAGE_KEY, value ? '1' : '0');
+}
+
+// ローカルの購入済み状態を取得
+export async function loadPremiumStatus(): Promise<boolean> {
+  try {
+    const val = await AsyncStorage.getItem(PREMIUM_STORAGE_KEY);
+    return val === '1';
+  } catch {
+    return false;
+  }
+}
+
+// IAP初期化
+export async function initIAP(): Promise<boolean> {
+  try {
+    await initConnection();
+    return true;
+  } catch (e) {
+    console.warn('IAP initConnection failed:', e);
+    return false;
+  }
+}
+
+// IAP終了
+export async function closeIAP(): Promise<void> {
+  try {
+    await endConnection();
+  } catch {}
+}
+
+// 商品情報取得
+export async function fetchProduct() {
+  try {
+    const products = await getProducts({ skus: [PRODUCT_ID] });
+    return products[0] ?? null;
+  } catch (e) {
+    console.warn('getProducts failed:', e);
+    return null;
+  }
+}
+
+// 購入処理
+export async function purchasePremium(): Promise<{ success: boolean; error?: string }> {
+  try {
+    await requestPurchase({ sku: PRODUCT_ID });
+    // purchaseUpdatedListener で結果を受け取る
+    return { success: true };
+  } catch (e: any) {
+    if (e.code === 'E_USER_CANCELLED') {
+      return { success: false, error: 'cancelled' };
+    }
+    return { success: false, error: e.message };
+  }
+}
+
+// 購入復元（restorePurchases）- App Store審査の必須要件
+export async function restorePurchases(): Promise<boolean> {
+  try {
+    const purchases = await getAvailablePurchases();
+    const hasPremium = purchases.some(p => p.productId === PRODUCT_ID);
+    if (hasPremium) {
+      await savePremiumStatus(true);
+    }
+    return hasPremium;
+  } catch (e) {
+    console.warn('restorePurchases failed:', e);
+    return false;
+  }
+}
+
+// 購入リスナーを設定してコールバックを返す
+export function setupPurchaseListeners(
+  onSuccess: () => void,
+  onError: (msg: string) => void
+): () => void {
+  const successSub: IAPSubscription = purchaseUpdatedListener(async (purchase: ProductPurchase) => {
+    if (purchase.productId === PRODUCT_ID) {
+      // トランザクション完了処理
+      await finishTransaction({ purchase, isConsumable: false });
+      await savePremiumStatus(true);
+      onSuccess();
+    }
+  });
+
+  const errorSub: IAPSubscription = purchaseErrorListener((error: PurchaseError) => {
+    if (error.code !== 'E_USER_CANCELLED') {
+      onError(error.message);
+    }
+  });
+
+  // クリーンアップ関数を返す
+  return () => {
+    successSub.remove();
+    errorSub.remove();
+  };
+}

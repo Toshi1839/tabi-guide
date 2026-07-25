@@ -561,7 +561,7 @@ export default function GuideScreen({ selectedCategories, selectedGenres, isPrem
             style={styles.stopButton}
             onPress={onStop}
           >
-            <Text style={styles.stopButtonText}>終了</Text>
+            <Text style={styles.stopButtonText}>{language === 'en' ? 'End' : '終了'}</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>

@@ -2,7 +2,7 @@ import * as Speech from 'expo-speech';
 import { Audio } from 'expo-av';
 import { Platform } from 'react-native';
 import { convertToSpeechText } from './speech-dict';
-import { onAudioPlay, maybeRequestReview } from './review-prompter';
+import { onAudioPlay, onAudioComplete, maybeRequestReview } from './review-prompter';
 
 let currentSound: Audio.Sound | null = null;
 
@@ -37,8 +37,8 @@ export const SpeechService = {
           if (status.isLoaded && status.didJustFinish) {
             sound.unloadAsync();
             currentSound = null;
-            // 1.0.5: 完了時にレビュー誘導判定（成功体験直後）
-            maybeRequestReview();
+            // 1.0.7: 完走をカウントしてからレビュー誘導判定（成功体験直後）
+            onAudioComplete().finally(() => maybeRequestReview());
             onDone?.();
           }
         });
@@ -73,9 +73,9 @@ export const SpeechService = {
       rate: 1.0,
       pitch: 0.9,
       ...(voiceId ? { voice: voiceId } : {}),
-      // 1.0.5: 完了時にレビュー誘導判定（成功体験直後）+ 呼び出し元へ通知
+      // 1.0.7: 完走をカウントしてからレビュー誘導判定（成功体験直後）+ 呼び出し元へ通知
       onDone: () => {
-        maybeRequestReview();
+        onAudioComplete().finally(() => maybeRequestReview());
         onDone?.();
       },
       // 1.0.5: 停止時にも UI 同期できるよう通知

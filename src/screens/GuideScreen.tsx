@@ -398,9 +398,12 @@ export default function GuideScreen({ selectedCategories, selectedGenres, isPrem
     // 自動表示の場合は通知音 + 音声ガイド自動再生（音声ONの場合のみ）
     if (isAuto && audioEnabled) {
       playNotificationSound().then(() => {
-        const text = spot.audio_text;
-        const audioUrl = spot.audio_url;
-        SpeechService.speak(text, 'ja', audioUrl);
+        // 1.0.7: 自動再生も言語設定に従う（従来 'ja' 固定で、英語ユーザーが
+        // 実際に歩いている時に日本語音声が流れ、英語 Neural2 音声が手動再生
+        // でしか鳴らなかった）。手動再生 handleAudioPress と同じ選択ロジック。
+        const text = language === 'en' && spot.audio_text_en ? spot.audio_text_en : spot.audio_text;
+        const audioUrl = language === 'en' ? spot.audio_url_en : spot.audio_url;
+        SpeechService.speak(text, language, audioUrl);
       });
     }
 
@@ -411,7 +414,7 @@ export default function GuideScreen({ selectedCategories, selectedGenres, isPrem
       tension: 40,
       friction: 8,
     }).start();
-  }, [slideAnim, playNotificationSound, audioEnabled, recordVisit]);
+  }, [slideAnim, playNotificationSound, audioEnabled, recordVisit, language]);
 
   // スポットカードを閉じる
   const dismissSpot = useCallback(() => {
